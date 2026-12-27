@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { createApp } from './app.js';
 import { openDatabase, migrate } from './database.js';
 import { bootstrapAdmin } from './domain.js';
+import { createLineClient } from './line-client.js';
+import { createReminderWorker } from './line-reminders.js';
 import { attachRealtime } from './realtime.js';
 
 export function initializeDatabase({ databasePath, env = process.env, now = () => new Date() }) {
@@ -22,7 +24,9 @@ export function createServer({
   databasePath = process.env.DB_PATH || resolve('db/run-together.sqlite'),
   env = process.env,
   now = () => new Date(),
+  lineFetch,
 } = {}) {
+  const line = createLineClient({ env, fetch: lineFetch });
   const database = initializeDatabase({ databasePath, env, now });
   let realtime;
   const app = createApp({
@@ -30,6 +34,7 @@ export function createServer({
     databaseReady: true,
     env,
     now,
+    line,
     onVoteChanged: (...args) => realtime?.broadcastVoteChanged(...args),
     onRunEventChanged: (...args) => realtime?.broadcastRunEventChanged(...args),
     onUserSessionsRevoked: (userId) => realtime?.disconnectUser(userId),
@@ -46,6 +51,7 @@ export function createServer({
   realtime = attachRealtime(server, { auth: app.auth, database, now });
   server.io = realtime.io;
   server.database = database;
+  server.reminderWorker = line ? createReminderWorker({ database, line, now }) : null;
   return server;
 }
 
@@ -61,7 +67,9 @@ export function startServer({
   const shutdown = (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    server.close((error) => {
+    const reminderWorkerStopped = server.reminderWorker?.stop();
+    server.close(async (error) => {
+      await reminderWorkerStopped;
       server.database.close();
       if (error) {
         console.error(`Failed to shut down after ${signal}:`, error);
@@ -76,6 +84,7 @@ export function startServer({
 
   server.listen(port, host, () => {
     console.log(`Run Together listening at http://${host}:${port}`);
+    server.reminderWorker?.start();
   });
 
   return server;

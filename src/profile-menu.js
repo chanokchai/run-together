@@ -2,6 +2,7 @@ const ICONS = Object.freeze({
   person: 'M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
   users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m7-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm6-7a4 4 0 0 1 0 8m3 3h2a4 4 0 0 1 3 2.65V21',
+  bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9m-4.3 13a2 2 0 0 1-3.4 0',
   logout: 'M10 17l5-5-5-5m5 5H3m9-9h6a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-6',
   chevron: 'm7 10 5 5 5-5',
 });
@@ -110,6 +111,7 @@ export function mountProfileMenu(root, { displayName, role, returnTo }) {
   if (role === 'admin') {
     panel.append(createLink('Manage users', 'users', `/admin?returnTo=${encodeURIComponent(destination)}`));
   }
+  panel.append(createLink('LINE reminders', 'bell', `/line?returnTo=${encodeURIComponent(destination)}`));
   panel.append(separator());
 
   const logout = document.createElement('button');

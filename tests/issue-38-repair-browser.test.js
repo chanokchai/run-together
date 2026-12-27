@@ -220,7 +220,7 @@ test('Issue 38 room-list cards stay readable, scrollable, editable, keyed, and s
       hasManageRow: Boolean(document.querySelector('#rooms-profile-menu a[href^="/admin"]')),
       standalone: Boolean(document.querySelector('#rooms-manage-users, #rooms-change-pin, #rooms-logout')),
     }))()`);
-    assert.deepEqual(manageVisibility, { actions: ['Change PIN', 'Logout'], hasManageRow: false, standalone: false },
+    assert.deepEqual(manageVisibility, { actions: ['Change PIN', 'LINE reminders', 'Logout'], hasManageRow: false, standalone: false },
       'ordinary room owners do not receive an admin action or separate account controls');
     await clickSelector(client, '#rooms-profile-menu .profile-menu__trigger');
     assert.equal((await fetch(`${fixture.baseUrl}/api/admin/users`, { headers: { cookie: owner.cookie } })).status, 403, 'a room owner still cannot use application-wide user management');
@@ -480,7 +480,7 @@ test('Issue 38 room-list cards stay readable, scrollable, editable, keyed, and s
       actions: [...document.querySelectorAll('#rooms-profile-menu [role=menuitem]')].map((item) => item.textContent.trim()),
       hasManageUsers: Boolean(document.querySelector('#rooms-profile-menu a[href^="/admin"]')),
     })`);
-    assert.deepEqual(nonownerMenu, { actions: ['Change PIN', 'Logout'], hasManageUsers: false },
+    assert.deepEqual(nonownerMenu, { actions: ['Change PIN', 'LINE reminders', 'Logout'], hasManageUsers: false },
       'keeps ordinary account actions while withholding application-admin access');
     assert.equal((await fetch(`${fixture.baseUrl}/api/admin/users`, { headers: { cookie: member.cookie } })).status, 403, 'keeps server-side application-admin protection for a room nonowner');
 
@@ -582,7 +582,7 @@ test('Issue 38 board metadata repairs on reconnect/pageshow and profile-menu adm
       actions: [...document.querySelectorAll('#rooms-profile-menu [role=menuitem]')].map((item) => item.textContent.trim()),
       href: document.querySelector('#rooms-profile-menu a[href^="/admin"]')?.getAttribute('href'),
     }))()`);
-    assert.deepEqual(adminListControl, { actions: ['Change PIN', 'Manage users', 'Logout'], href: '/admin?returnTo=%2Frooms' },
+    assert.deepEqual(adminListControl, { actions: ['Change PIN', 'Manage users', 'LINE reminders', 'Logout'], href: '/admin?returnTo=%2Frooms' },
       'shows the single Manage users menu action with the safe Rooms return');
     await evaluate(client, 'document.querySelector("#rooms-profile-menu a[href^=\\\"/admin\\\"]").click()');
     assert.equal(await waitFor(client, `location.pathname === '/admin' && document.querySelector('#admin-return')?.getAttribute('href') === '/rooms'`), true, 'the no-room admin path returns to the rooms list');
