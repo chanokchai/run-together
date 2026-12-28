@@ -890,7 +890,7 @@ test('Issue 47 schedule voters, reconnect repair, time picker, and responsive co
     'the room page completes its authenticated load after navigation');
   await click(client, '#rooms-profile-menu .profile-menu__trigger');
   assert.deepEqual(await evaluate(client, '[...document.querySelectorAll("#rooms-profile-menu [role=menuitem]")].map((item) => item.textContent.trim())'),
-    ['Change PIN', 'Logout'], 'Change PIN and Logout remain available inside the member profile menu');
+    ['Change PIN', 'LINE reminders', 'Logout'], 'Change PIN and Logout remain available inside the member profile menu');
 
   await client.send('Emulation.setDeviceMetricsOverride', { width: 160, height: 844, deviceScaleFactor: 2, mobile: true });
   const pickerPresentation = await evaluate(client, `(() => {

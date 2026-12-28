@@ -20,7 +20,29 @@ Set the following variables in a protected process environment or a private laun
 - `ADMIN_PIN`: initial administrator PIN used only when the database has no administrator yet. A later change to this variable does not reset an existing account.
 - `PIN_PEPPER`: private server-only pepper. Keep it stable for the life of the database; changing it can prevent users from authenticating.
 
+LINE reminders are off until all four of these are set. Startup fails if `PUBLIC_ORIGIN` is not a valid `https` origin.
+
+- `LINE_LOGIN_CHANNEL_ID` and `LINE_LOGIN_CHANNEL_SECRET`: from the LINE Login channel.
+- `LINE_CHANNEL_ACCESS_TOKEN`: long-lived token from the Messaging API channel.
+- `PUBLIC_ORIGIN`: public address of this environment, for example `https://run.jjbtech.com`. Links in messages and the LINE callback use it.
+
 Keep the private launch configuration and its parent directory readable only by the service account. Do not print its values while diagnosing the service. Keep production secrets separate from preview secrets.
+
+## LINE reminders
+
+Set up LINE once for each environment. Do not share channels between preview and production.
+
+1. In the LINE Developers Console, create a Messaging API channel and a LINE Login channel under the same provider. User IDs match only within one provider, and a channel cannot be moved to another provider later.
+2. Link the Official Account to the LINE Login channel, so users are offered it when they connect.
+3. Register `<PUBLIC_ORIGIN>/line/callback` as the LINE Login callback URL.
+4. Confirm that people other than the channel admins can log in through the LINE Login channel.
+5. Set the four variables above and restart.
+
+The app checks for due reminders at startup and then every minute. It sends from 09:00 Asia/Bangkok on the day before a run. A room with a time can still get a late reminder until the run starts; a room without a time, until midnight. Failed sends are retried up to five times. The `line_reminders` table records each person and event so that nobody is messaged twice: do not clear it.
+
+Each recipient counts as one message against the monthly LINE plan. Logs show `LINE reminder for event <id> failed: 429` when the plan limit or a rate limit is reached, and `401` when the access token is invalid.
+
+To turn reminders off, remove `LINE_CHANNEL_ACCESS_TOKEN` and restart. Saved links are kept.
 
 ## Persistent storage and database safety
 

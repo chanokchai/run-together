@@ -345,6 +345,29 @@ const MIGRATIONS = [
       'CREATE INDEX rooms_creator_user_id ON rooms(creator_user_id)',
     ],
   },
+  {
+    version: 11,
+    name: 'line_links_and_reminders',
+    statements: [
+      `CREATE TABLE line_links (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        line_user_id TEXT NOT NULL UNIQUE,
+        linked_at TEXT NOT NULL
+      )`,
+      // event_id has no foreign key: a later rebuild of run_events must not erase the send history.
+      `CREATE TABLE line_reminders (
+        event_id INTEGER NOT NULL,
+        scheduled_at TEXT NOT NULL,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        retry_key TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'failed')),
+        attempts INTEGER NOT NULL DEFAULT 1,
+        first_attempt_at TEXT NOT NULL,
+        next_attempt_at TEXT NOT NULL,
+        PRIMARY KEY (event_id, scheduled_at, user_id)
+      )`,
+    ],
+  },
 ];
 
 export function openDatabase(databasePath) {

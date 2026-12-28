@@ -19,6 +19,8 @@ The application provides a bilingual Express server and SQLite domain foundation
 
 - Atomic authenticated voting with idempotent same-origin `PUT /api/votes/:date` mutations and recipient-safe realtime Socket.IO patches.
 
+- Optional LINE reminders the day before a scheduled run. Users connect their account at `/line`. See the [operations runbook](docs/production-runbook.md#line-reminders) for setup.
+
 ## Local development
 
 Requirements: Node.js 22 or newer and npm.

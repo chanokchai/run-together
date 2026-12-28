@@ -344,7 +344,7 @@ test('Issue 50 profile menu works for admin and member in real Chromium', async 
       actionHeights: [...panel.querySelectorAll('[role=menuitem]')].map((item) => item.getBoundingClientRect().height),
     };
   })()`);
-  assert.deepEqual(adminMenu.actions, ['Change PIN', 'Manage users', 'Logout']);
+  assert.deepEqual(adminMenu.actions, ['Change PIN', 'Manage users', 'LINE reminders', 'Logout']);
   assert.equal(adminMenu.identity, 'Signed in asadminAdmin');
   assert.equal(adminMenu.expanded, 'true');
   assert.equal(adminMenu.controls, adminMenu.panelId);
@@ -510,7 +510,7 @@ test('Issue 50 profile menu works for admin and member in real Chromium', async 
       identityAvatar: Boolean(root.querySelector('.profile-menu__identity .profile-menu__avatar')),
     };
   })()`);
-  assert.deepEqual(adminMenu.actions, ['Change PIN', 'Manage users', 'Logout']);
+  assert.deepEqual(adminMenu.actions, ['Change PIN', 'Manage users', 'LINE reminders', 'Logout']);
   assert.equal(adminMenu.pinHref, `/change-pin?returnTo=${encodeURIComponent(`/vote/${room.id}`)}`);
   assert.equal(adminMenu.adminHref, `/admin?returnTo=${encodeURIComponent(`/vote/${room.id}`)}`);
   assert.equal(adminMenu.identityAvatar, true, 'the voting-page identity block includes the specified avatar');
@@ -634,7 +634,7 @@ test('Issue 50 profile menu works for admin and member in real Chromium', async 
     };
   })()`);
   assert.equal(memberMenu.identity, `Signed in as${MEMBER_NAME}Member`);
-  assert.deepEqual(memberMenu.actions, ['Change PIN', 'Logout']);
+  assert.deepEqual(memberMenu.actions, ['Change PIN', 'LINE reminders', 'Logout']);
   assert.equal(memberMenu.hasManageRow, false, 'members do not receive a disabled or empty Manage users row');
   await evaluate(client, "document.querySelector('#rooms-profile-menu .profile-menu__trigger').click()");
 
@@ -679,7 +679,7 @@ test('Issue 50 profile menu works for admin and member in real Chromium', async 
     voterNames: [...document.querySelectorAll('.vote-card__voter-name')].map((name) => name.textContent),
   }))()`);
   assert.equal(memberVoteMenu.identity, `Signed in as${MEMBER_NAME}Member`);
-  assert.deepEqual(memberVoteMenu.actions, ['Change PIN', 'Logout']);
+  assert.deepEqual(memberVoteMenu.actions, ['Change PIN', 'LINE reminders', 'Logout']);
   assert.match(memberVoteMenu.week, /Week/);
   assert.ok(memberVoteMenu.voterNames.includes(MEMBER_NAME), 'the viewer name remains visible in voting content');
   await evaluate(client, "document.querySelector('#vote-profile-menu .profile-menu__trigger').click()");

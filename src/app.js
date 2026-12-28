@@ -11,6 +11,8 @@ import {
 } from './calendar.js';
 import { AuthError, createAuthService } from './auth.js';
 import { formatBangkokRoomTime } from './date-time.js';
+import { LineRequestError } from './line-client.js';
+import { createLinkState, getLineUserId, isValidLinkState, removeLineLink, saveLineLink } from './line-link.js';
 import { DEFAULT_ROOM_ICON, LEGACY_ROOM_ID, ROOM_ICONS } from './room-contract.js';
 import { addRoomMember, createRoom, deleteRoom, getPersonalUpcomingSchedule, getRoom, getRoomSummary, hasRoomMember, listRooms, updateRoomMetadata } from './room-storage.js';
 import {
@@ -60,6 +62,14 @@ function safeRoomReturn(value, session, database) {
   return room && hasRoomMember(database, { roomId: room.id, userId: session.user_id })
     ? `/vote/${room.id}`
     : '/rooms';
+}
+
+// Accepts only a room page with an optional date, and returns the link that opens it after sign-in.
+function safeLoginReturn(value) {
+  const match = typeof value === 'string'
+    ? /^(\/vote\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\?date=(\d{4}-\d{2}-\d{2}))?$/.exec(value)
+    : null;
+  return match ? { roomPath: match[1], search: match[2] ? `?date=${match[2]}` : '' } : null;
 }
 
 function page({ title, content, script = '', mainClass = '', scriptSrc = '', showBrandHeader = true }) {
@@ -418,7 +428,7 @@ function runEventActionBody(body, { proposal = false, status = false } = {}) {
   return body;
 }
 
-const loginPage = () => page({
+const loginPage = (destination = '/rooms') => page({
   title: 'Run Together | เข้าสู่ระบบ',
   content: `<section>
     <h1 id="login-introduction" class="login-introduction"><strong class="login-introduction__lead">Vote for the days you can run.</strong>
@@ -440,7 +450,7 @@ const loginPage = () => page({
     try {
       const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: form.get('name'), pin: form.get('pin') }) });
       const result = await response.json();
-      if (response.ok) location.href = '/rooms';
+      if (response.ok) location.href = '${destination}';
       else document.querySelector('#message').textContent = result.message;
     } catch {
       document.querySelector('#message').textContent = 'Offline / ออฟไลน์ — sign-in is unavailable until reconnecting. / เข้าสู่ระบบไม่ได้จนกว่าจะเชื่อมต่ออีกครั้ง';
@@ -529,7 +539,7 @@ const roomListPage = () => page({
       <p id="rooms-message" class="message" role="status" aria-live="polite"></p>
     </section>
   </section>`,
-  script: `import { startRoomListPage } from '/room-list.js?v=issue-50-profile-menu-3'; startRoomListPage();`,
+  script: `import { startRoomListPage } from '/room-list.js?v=issue-61-line-reminders-1'; startRoomListPage();`,
 });
 
 const changePinPage = (returnTo = '/rooms') => page({
@@ -600,6 +610,85 @@ const changePinPage = (returnTo = '/rooms') => page({
     window.addEventListener('pageshow', loadSession);
     loadSession();
   `,
+});
+
+const linePage = (returnTo = '/rooms') => page({
+  title: 'Run Together | LINE reminders',
+  content: `<section>
+    <h1>LINE reminders</h1>
+    <p>Get a LINE message at 9:00AM the day before a run in any room where you have a current vote.</p>
+    <p id="line-status" role="status">Checking your LINE connection…</p>
+    <p id="line-hint" hidden>You can unlink LINE on this page at any time.</p>
+    <button id="line-connect" type="button" hidden>Connect LINE</button>
+    <button id="line-unlink" type="button" class="secondary" hidden>Unlink LINE</button>
+    <p id="message" class="message" role="alert"></p>
+    <a id="line-return" href="${escapeHtml(returnTo)}">Back</a>
+  </section>`,
+  script: `
+    const status = document.querySelector('#line-status');
+    const hint = document.querySelector('#line-hint');
+    const connect = document.querySelector('#line-connect');
+    const unlink = document.querySelector('#line-unlink');
+    const message = document.querySelector('#message');
+    const results = {
+      cancelled: 'LINE was not connected because the request was cancelled.',
+      failed: 'Could not connect LINE. Please try again.',
+    };
+    let csrfToken = '';
+    async function request(url, options) {
+      const response = await fetch(url, { cache: 'no-store', ...options });
+      if (response.status === 401) { location.replace('/'); throw new Error('signed out'); }
+      if (!response.ok) throw new Error('request failed');
+      return response.status === 204 ? null : response.json();
+    }
+    function show({ configured, linked, reachable }) {
+      connect.hidden = !configured || (linked && reachable !== false);
+      connect.textContent = linked ? 'Add Run Together on LINE' : 'Connect LINE';
+      unlink.hidden = !linked;
+      hint.hidden = !configured || linked;
+      if (!configured) status.textContent = 'LINE reminders are not available yet.';
+      else if (!linked) status.textContent = 'LINE is not connected.';
+      else if (reachable === false) status.textContent = 'LINE is connected, but messages cannot reach you. Add or unblock Run Together on LINE to receive reminders.';
+      else status.textContent = 'LINE is connected. Reminders are on.';
+    }
+    async function load() {
+      connect.disabled = unlink.disabled = false;
+      try {
+        csrfToken = (await request('/api/session')).csrfToken;
+        show(await request('/api/line/status'));
+      } catch {
+        status.textContent = 'Could not check your LINE connection. Please reload the page.';
+      }
+    }
+    async function act(button, action) {
+      message.textContent = '';
+      button.disabled = true;
+      try {
+        await action();
+      } catch {
+        message.textContent = 'Something went wrong. Please try again.';
+        button.disabled = false;
+      }
+    }
+    connect.addEventListener('click', () => act(connect, async () => {
+      location.href = (await request('/api/line/connect', { method: 'POST', headers: { 'x-csrf-token': csrfToken } })).url;
+    }));
+    unlink.addEventListener('click', () => act(unlink, async () => {
+      await request('/api/line/link', { method: 'DELETE', headers: { 'x-csrf-token': csrfToken } });
+      await load();
+    }));
+    message.textContent = results[new URLSearchParams(location.search).get('result')] ?? '';
+    window.addEventListener('pageshow', load);
+  `,
+});
+
+const lineSessionMissingPage = () => page({
+  title: 'Run Together | LINE reminders',
+  content: `<section>
+    <h1>LINE is not connected yet</h1>
+    <p>Open Run Together in the browser you normally use, sign in, and choose LINE reminders again.</p>
+    <a href="/" class="button">Sign in</a>
+  </section>`,
 });
 
 const adminPage = (returnTo = '/rooms') => page({
@@ -734,7 +823,7 @@ const adminPage = (returnTo = '/rooms') => page({
   `,
 });
 
-export function createApp({ databaseReady = false, database, env = process.env, now = () => new Date(), onVoteChanged = () => {}, onRunEventChanged = () => {}, onUserSessionsRevoked = () => {}, onUserDeleted = () => {}, onWeekReset = () => {}, onRoomSummaryChanged = () => {}, onRoomDeleted = () => {} } = {}) {
+export function createApp({ databaseReady = false, database, env = process.env, now = () => new Date(), line = null, onVoteChanged = () => {}, onRunEventChanged = () => {}, onUserSessionsRevoked = () => {}, onUserDeleted = () => {}, onWeekReset = () => {}, onRoomSummaryChanged = () => {}, onRoomDeleted = () => {} } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10kb' }));
@@ -797,8 +886,14 @@ export function createApp({ databaseReady = false, database, env = process.env, 
   app.get('/', (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     const session = auth?.findSession(request, response);
-    if (session) return response.redirect('/rooms');
-    response.type('html').send(loginPage());
+    const loginReturn = safeLoginReturn(request.query.returnTo);
+    if (session) {
+      const roomPath = loginReturn ? safeRoomReturn(loginReturn.roomPath, session, database) : '/rooms';
+      return response.redirect(roomPath === '/rooms' ? roomPath : `${roomPath}${loginReturn.search}`);
+    }
+    response.type('html').send(loginPage(loginReturn
+      ? `/?returnTo=${encodeURIComponent(`${loginReturn.roomPath}${loginReturn.search}`)}`
+      : '/rooms'));
   });
 
   app.get('/register', (_request, response) => {
@@ -1163,6 +1258,74 @@ export function createApp({ databaseReady = false, database, env = process.env, 
       response.type('html').send(changePinPage(safeRoomReturn(request.query.returnTo, session, database)));
     });
 
+    app.get('/line', (request, response) => {
+      response.setHeader('Cache-Control', 'no-store');
+      const session = auth.requireSession(request, response);
+      if (!session) return;
+      response.type('html').send(linePage(safeRoomReturn(request.query.returnTo, session, database)));
+    });
+
+    app.get('/line/callback', async (request, response) => {
+      response.setHeader('Cache-Control', 'no-store');
+      const session = auth.findSession(request, response);
+      if (!session) {
+        response.status(401).type('html').send(lineSessionMissingPage());
+        return;
+      }
+      const { code, error, state } = request.query;
+      if (error) {
+        response.redirect('/line?result=cancelled');
+        return;
+      }
+      if (!line || typeof code !== 'string' || !isValidLinkState(session, state, now)) {
+        response.redirect('/line?result=failed');
+        return;
+      }
+      try {
+        const lineUserId = await line.userIdFromCode(code);
+        saveLineLink(database, { userId: session.user_id, lineUserId, now });
+        response.redirect('/line');
+      } catch (failure) {
+        console.error(failure instanceof LineRequestError ? failure.message : `LINE link failed: ${failure.code ?? failure.name}`);
+        response.redirect('/line?result=failed');
+      }
+    });
+
+    app.get('/api/line/status', async (request, response) => {
+      response.setHeader('Cache-Control', 'no-store');
+      const session = auth.requireSession(request, response);
+      if (!session) return;
+      const lineUserId = getLineUserId(database, session.user_id);
+      const reachable = line && lineUserId ? await line.isReachable(lineUserId) : null;
+      response.json({ configured: Boolean(line), linked: Boolean(lineUserId), reachable });
+    });
+
+    app.post('/api/line/connect', (request, response) => {
+      response.setHeader('Cache-Control', 'no-store');
+      const session = auth.requireSession(request, response);
+      if (!session) return;
+      try {
+        auth.assertCsrf(request, session);
+        if (!line) throw new AuthError(503, 'LINE_NOT_CONFIGURED', 'LINE reminders are not available yet.');
+        response.json({ url: line.loginUrl(createLinkState(session, now)) });
+      } catch (error) {
+        sendError(response, error);
+      }
+    });
+
+    app.delete('/api/line/link', (request, response) => {
+      response.setHeader('Cache-Control', 'no-store');
+      const session = auth.requireSession(request, response);
+      if (!session) return;
+      try {
+        auth.assertCsrf(request, session);
+        removeLineLink(database, session.user_id);
+        response.status(204).end();
+      } catch (error) {
+        sendError(response, error);
+      }
+    });
+
     app.get('/api/admin/users', (request, response) => {
       response.setHeader('Cache-Control', 'no-store');
       const session = auth.requireAdmin(request, response);
@@ -1424,7 +1587,7 @@ export function createApp({ databaseReady = false, database, env = process.env, 
           </nav>
           ${resetControl}
         </section>`,
-        script: `import { mountProfileMenu } from '/profile-menu.js?v=issue-50-profile-menu-3';
+        script: `import { mountProfileMenu } from '/profile-menu.js?v=issue-61-line-reminders-1';
           import { projectOfflineSnapshot } from '/pwa-contract.js?v=issue-9-pwa-1';
           import { applyVoteCardPresentation, colorForDay, configureVoterNamesMarquee, createScheduledEffectController, createSocketRepairController, createVoterNamesRegion as buildVoterNamesRegion, createVoteTimelineController, formatDisplayDate, patchVoteDay } from '/vote-board.js?v=issue-47-voter-names-2';
           import { attachHorizontalSwipe, formatRunEventDate, getDateCardSwipeAction, getDateCardSwipePreview, getRunEventBannerSwipeAction, getRunEventBannerSwipePreview, millisecondsUntilBangkokMidnight, sortRunEventsForPresentation } from '/run-events.js?v=issue-34-beam-1';
